@@ -1,0 +1,29 @@
+[project]
+name = "atmosphere-energy-balance-explorer"
+version = "0.1.0"
+description = "Interactive exploration of atmospheric physics"
+requires-python = ">=3.11"
+
+dependencies = [
+    "numpy",
+    "scipy",
+]
+
+[project.optional-dependencies]
+app = [
+    "streamlit",
+    "plotly",
+]
+dev = [
+    "pytest",
+]
+
+[build-system]
+requires = ["setuptools"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
