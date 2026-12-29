@@ -10,6 +10,17 @@ from atmosphere.models.hydrostatics import (
     linear_temperature_pressure,
 )
 
+from atmosphere.profiles import (
+    constant_profile,
+    linear_profile,
+    piecewise_linear_profile,
+)
+
+from atmosphere.models.hydrostatics import (
+    hydrostatic_pressure_quadrature,
+    hydrostatic_pressure_ode,
+)
+
 # Equations of state
 
 def test_air_density_reference_value():
@@ -188,4 +199,200 @@ def test_model_parameter_must_be_scalar():
     with pytest.raises(ValueError):
         isothermal_pressure(
             5000, [101325, 100000], 288.15
+        )
+        
+NUMERICAL_SOLVERS = [
+    hydrostatic_pressure_quadrature,
+    hydrostatic_pressure_ode,
+]
+
+# Comparison of numerical solvers with analytical solutions
+
+@pytest.mark.parametrize("solver", NUMERICAL_SOLVERS)
+def test_numerical_isothermal_pressure(solver):
+    altitude = np.linspace(0, 10000, 101)
+    surface_pressure = 101325
+    temperature = 288.15
+
+    expected = isothermal_pressure(
+        altitude, surface_pressure, temperature
+    )
+
+    actual = solver(
+        altitude,
+        surface_pressure,
+        constant_profile(temperature)
+    )
+
+    np.testing.assert_allclose(
+        actual, expected, rtol=1e-7, atol=0
+    )
+    
+@pytest.mark.parametrize("solver", NUMERICAL_SOLVERS)
+@pytest.mark.parametrize("lapse_rate", [0.0065, 0, -0.003])
+def test_numerical_linear_pressure(solver, lapse_rate):
+    altitude = np.linspace(0, 10000, 101)
+    surface_pressure = 101325
+    surface_temperature = 288.15
+
+    profile = linear_profile(
+        surface_temperature, -lapse_rate
+    )
+
+    expected = linear_temperature_pressure(
+        altitude,
+        surface_pressure,
+        surface_temperature,
+        lapse_rate
+    )
+
+    actual = solver(
+        altitude, surface_pressure, profile
+    )
+
+    np.testing.assert_allclose(
+        actual, expected, rtol=1e-7, atol=0
+    )
+    
+def test_piecewise_linear_solvers_agree():
+    altitude = np.linspace(0, 10000, 101)
+
+    profile = piecewise_linear_profile(
+        [0, 1000, 2000, 10000],
+        [288.15, 281.65, 285, 233]
+    )
+
+    pressure_quadrature = hydrostatic_pressure_quadrature(
+        altitude, 101325, profile
+    )
+
+    pressure_ode = hydrostatic_pressure_ode(
+        altitude, 101325, profile
+    )
+
+    np.testing.assert_allclose(
+        pressure_quadrature,
+        pressure_ode,
+        rtol=2e-6,
+        atol=0
+    )
+    
+@pytest.mark.parametrize("solver", NUMERICAL_SOLVERS)
+def test_piecewise_linear_analytical_reference(solver):
+    breakpoints = np.array([0, 1000, 2000, 10000])
+    temperatures = np.array([288.15, 281.65, 285, 233])
+
+    profile = piecewise_linear_profile(
+        breakpoints, temperatures
+    )
+
+    expected = [101325.0]
+
+    for i in range(len(breakpoints) - 1):
+        dz = breakpoints[i + 1] - breakpoints[i]
+
+        lapse_rate = (
+            temperatures[i] - temperatures[i + 1]
+        ) / dz
+
+        pressure = linear_temperature_pressure(
+            dz,
+            expected[-1],
+            temperatures[i],
+            lapse_rate
+        )
+
+        expected.append(pressure)
+
+    actual = solver(
+        breakpoints, 101325, profile
+    )
+
+    np.testing.assert_allclose(
+        actual, expected, rtol=2e-6, atol=0
+    )
+    
+    # General physical properties
+    
+@pytest.mark.parametrize("solver", NUMERICAL_SOLVERS)
+def test_numerical_surface_pressure(solver):
+    pressure = solver(
+        0, 101325, constant_profile(288.15)
+    )
+
+    assert pressure == pytest.approx(101325)
+
+
+@pytest.mark.parametrize("solver", NUMERICAL_SOLVERS)
+def test_numerical_pressure_monotonicity(solver):
+    altitude = np.linspace(0, 10000, 101)
+
+    profile = piecewise_linear_profile(
+        [0, 1000, 2000, 10000],
+        [288.15, 281.65, 285, 233]
+    )
+
+    pressure = solver(altitude, 101325, profile)
+
+    assert np.all(pressure > 0)
+    assert np.all(np.diff(pressure) < 0)
+
+
+@pytest.mark.parametrize("solver", NUMERICAL_SOLVERS)
+def test_numerical_scalar_array_consistency(solver):
+    profile = constant_profile(288.15)
+
+    scalar_result = solver(5000, 101325, profile)
+
+    array_result = solver(
+        np.array([5000]), 101325, profile
+    )
+
+    assert array_result.shape == (1,)
+    assert scalar_result == pytest.approx(
+        array_result[0], rel=1e-7
+    )
+    
+# Input validation
+
+@pytest.mark.parametrize("solver", NUMERICAL_SOLVERS)
+@pytest.mark.parametrize("temperature", [0, -10, np.nan, np.inf])
+def test_invalid_temperature_profile(solver, temperature):
+    with pytest.raises(ValueError):
+        solver(
+            5000,
+            101325,
+            constant_profile(temperature)
+        )
+
+
+@pytest.mark.parametrize("solver", NUMERICAL_SOLVERS)
+def test_invalid_temperature_inside_interval(solver):
+
+    def profile(z):
+        if 0 < z < 1000:
+            return -10
+        return 288.15
+
+    with pytest.raises(ValueError):
+        solver(1000, 101325, profile)
+
+
+@pytest.mark.parametrize("solver", NUMERICAL_SOLVERS)
+@pytest.mark.parametrize(
+    "altitude",
+    [
+        -100,
+        [1000, 500],
+        [0, 1000, 1000],
+        [],
+        [[0, 1000]],
+    ]
+)
+def test_invalid_numerical_altitude(solver, altitude):
+    with pytest.raises(ValueError):
+        solver(
+            altitude,
+            101325,
+            constant_profile(288.15)
         )
