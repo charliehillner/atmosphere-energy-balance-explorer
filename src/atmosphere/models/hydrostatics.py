@@ -215,13 +215,13 @@ def density_gradient(
     temperature_gradient
 ):
     density = validate_positive_finite(
-        density, "Density", scalar=True
+        density, "Density", scalar=False
     )
     temperature = validate_positive_finite(
-        temperature, "Temperature", scalar=True
+        temperature, "Temperature", scalar=False
     )
     temperature_gradient = validate_finite(
-        temperature_gradient, "Temperature gradient", scalar=True
+        temperature_gradient, "Temperature gradient", scalar=False
     )
 
     return -(density / temperature) * (constants.GRAVITY / constants.R_D + temperature_gradient)
