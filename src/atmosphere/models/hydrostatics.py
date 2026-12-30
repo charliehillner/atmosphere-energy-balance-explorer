@@ -6,6 +6,8 @@ from atmosphere.validation import (
 )
 from scipy.integrate import quad
 from scipy.integrate import solve_ivp
+from scipy.optimize import brentq
+from scipy.integrate import simpson
 
 
 def air_density(pressure, temperature):
@@ -160,3 +162,110 @@ def hydrostatic_pressure_ode(
         )
 
     return float(pressure[0]) if scalar_input else pressure
+
+# Pressure scale height
+
+def pressure_scale_height(temperature):
+    temperature = validate_positive_finite(
+        temperature, "Temperature"
+    )
+    return constants.R_D * temperature / constants.GRAVITY
+
+def isothermal_half_pressure_height(temperature):
+    return pressure_scale_height(temperature) * np.log(2)
+
+def half_pressure_height(
+    pressure_profile,
+    surface_pressure,
+    max_altitude
+):
+    if not callable(pressure_profile):
+        raise ValueError("Pressure profile must be callable.")
+
+    surface_pressure = validate_positive_finite(
+        surface_pressure, "Surface pressure", scalar=True
+    )
+
+    max_altitude = validate_positive_finite(
+        max_altitude, "Maximum altitude", scalar=True
+    )
+
+    def f(z):
+        pressure = validate_positive_finite(
+            pressure_profile(z),
+            "Pressure",
+            scalar=True
+        )
+        return pressure - surface_pressure / 2
+
+    if f(max_altitude) > 0:
+        return None 
+
+    return brentq(f, 0, max_altitude)
+
+def pressure_gradient(density):
+    density = validate_positive_finite(
+        density, "Density"
+    )
+    return -constants.GRAVITY * density
+
+def density_gradient(
+    density,
+    temperature,
+    temperature_gradient
+):
+    density = validate_positive_finite(
+        density, "Density", scalar=True
+    )
+    temperature = validate_positive_finite(
+        temperature, "Temperature", scalar=True
+    )
+    temperature_gradient = validate_finite(
+        temperature_gradient, "Temperature gradient", scalar=True
+    )
+
+    return -(density / temperature) * (constants.GRAVITY / constants.R_D + temperature_gradient)
+
+def column_mass_from_pressure(surface_pressure, pressure):
+    surface_pressure = validate_positive_finite(
+        surface_pressure, "Surface pressure", scalar=True
+    )
+    pressure = validate_positive_finite(
+        pressure, "Pressure", scalar=False
+    )
+
+    if np.any(pressure > surface_pressure):
+        raise ValueError("Pressure must not exceed surface pressure.")
+
+    return (surface_pressure - pressure) / constants.GRAVITY
+
+def column_mass_from_density(
+    altitude: np.ndarray,
+    density: np.ndarray
+) -> float:
+    altitude = validate_positive_finite(
+        altitude, "Altitude", allow_zero=True
+    )
+
+    density = validate_positive_finite(
+        density, "Density"
+    )
+
+    if altitude.ndim != 1 or density.ndim != 1:
+        raise ValueError("Altitude and density must be 1D arrays.")
+
+    if altitude.size != density.size:
+        raise ValueError(
+            "Altitude and density must have the same length."
+        )
+
+    if altitude.size < 2:
+        raise ValueError("At least two points are required.")
+
+    if altitude[0] != 0:
+        raise ValueError("Altitude must start at zero.")
+
+    if np.any(np.diff(altitude) <= 0):
+        raise ValueError("Altitudes must be strictly increasing.")
+
+    return float(simpson(density, x=altitude))
