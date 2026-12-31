@@ -1,6 +1,8 @@
 import atmosphere.constants as constants
 import numpy as np
 
+from atmosphere.validation import validate_finite, validate_positive_finite
+
 def linear_profile(intercept, slope):
     """
     Returns a function that computes a linear profile based on the given intercept and slope.
@@ -69,5 +71,76 @@ def piecewise_linear_profile(breakpoints, values):
         if np.any(x > breakpoints[-1]):
             raise ValueError(f"x={x} is above the maximum breakpoint {breakpoints[-1]}.")
         return np.interp(x, breakpoints, values)
+
+    return profile
+
+def two_layer_temperature_profile(
+    surface_temperature,
+    transition_altitude,
+    max_altitude,
+    lower_lapse_rate,
+    upper_lapse_rate
+):
+    surface_temperature = validate_positive_finite(
+        surface_temperature, "Surface temperature", scalar=True
+    )
+    transition_altitude = validate_positive_finite(
+        transition_altitude, "Transition altitude", scalar=True
+    )
+    max_altitude = validate_positive_finite(
+        max_altitude, "Maximum altitude", scalar=True
+    )
+    lower_lapse_rate = validate_finite(
+        lower_lapse_rate, "Lower lapse rate", scalar=True
+    )
+    upper_lapse_rate = validate_finite(
+        upper_lapse_rate, "Upper lapse rate", scalar=True
+    )
+    
+    if transition_altitude >= max_altitude or transition_altitude <= 0:
+        raise ValueError("Transition altitude must be between 0 and maximum altitude.")
+    
+    transition_temperature = (
+        surface_temperature
+        - lower_lapse_rate * transition_altitude
+    )
+    
+    if transition_temperature <= 0:
+        raise ValueError("Transition temperature must be positive.")
+
+    top_temperature = (
+        transition_temperature
+        - upper_lapse_rate * (max_altitude - transition_altitude)
+    )
+    
+    if top_temperature <= 0:
+        raise ValueError("Top temperature must be positive.")
+
+    return piecewise_linear_profile(
+        [0.0, transition_altitude, max_altitude],
+        [surface_temperature, transition_temperature, top_temperature]
+    )
+
+def two_layer_temperature_gradient_profile(
+    transition_altitude,
+    lower_lapse_rate,
+    upper_lapse_rate
+):
+    transition_altitude = validate_positive_finite(
+        transition_altitude, "Transition altitude", scalar=True
+    )
+    lower_lapse_rate = validate_finite(
+        lower_lapse_rate, "Lower lapse rate", scalar=True
+    )
+    upper_lapse_rate = validate_finite(
+        upper_lapse_rate, "Upper lapse rate", scalar=True
+    )
+    
+    def profile(z):
+        return np.where(
+            np.asarray(z) < transition_altitude,
+            -lower_lapse_rate,
+            -upper_lapse_rate
+        )
 
     return profile

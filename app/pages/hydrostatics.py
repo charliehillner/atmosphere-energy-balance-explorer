@@ -7,6 +7,8 @@ from plotly.subplots import make_subplots
 from atmosphere.profiles import (
     constant_profile,
     linear_profile,
+    two_layer_temperature_gradient_profile,
+    two_layer_temperature_profile,
 )
 
 from atmosphere.models import hydrostatics
@@ -32,7 +34,7 @@ with st.sidebar:
 
     profile_type = st.selectbox(
         "Temperature profile",
-        ["Isothermal", "Linear"]
+        ["Isothermal", "Linear", "Piecewise linear"]
     )
 
     surface_temperature = st.number_input(
@@ -49,17 +51,6 @@ with st.sidebar:
         value=1013.25
     )
 
-    if profile_type == "Linear":
-        lapse_rate_km = st.slider(
-            "Lapse rate (K/km)",
-            min_value=-10.0,
-            max_value=50.0,
-            value=6.5,
-            step=0.5
-        )
-    else:
-        lapse_rate_km = 0.0
-
     max_altitude_km = st.slider(
         "Maximum altitude (km)",
         min_value=1,
@@ -67,64 +58,132 @@ with st.sidebar:
         value=10
     )
 
-    solver_type = st.selectbox(
-        "Pressure solver",
-        ["Analytical", "Quadrature", "ODE"]
-    )
+    # Convert common parameters to SI units.
+    surface_pressure = surface_pressure_hpa * 100
+    max_altitude = max_altitude_km * 1000
 
-# Convert UI parameters to SI units.
-surface_pressure = surface_pressure_hpa * 100
-lapse_rate = lapse_rate_km / 1000
-max_altitude = max_altitude_km * 1000
+    # Construct profile-specific callables.
+    try:
+        if profile_type == "Isothermal":
+            temperature_profile = constant_profile(
+                surface_temperature
+            )
+
+            temperature_gradient_profile = constant_profile(0.0)
+
+            analytical_pressure_profile = lambda z: (
+                hydrostatics.isothermal_pressure(
+                    z,
+                    surface_pressure,
+                    surface_temperature
+                )
+            )
+
+        elif profile_type == "Linear":
+            lapse_rate_km = st.number_input(
+                "Lapse rate (K/km)",
+                value=6.5
+            )
+
+            lapse_rate = lapse_rate_km / 1000
+
+            temperature_profile = linear_profile(
+                surface_temperature,
+                -lapse_rate
+            )
+
+            temperature_gradient_profile = constant_profile(
+                -lapse_rate
+            )
+
+            if temperature_profile(max_altitude) <= 0:
+                raise ValueError(
+                    "Temperature must be positive at all altitudes."
+                )
+
+            analytical_pressure_profile = lambda z: (
+                hydrostatics.linear_temperature_pressure(
+                    z,
+                    surface_pressure,
+                    surface_temperature,
+                    lapse_rate
+                )
+            )
+
+        elif profile_type == "Piecewise linear":
+            transition_altitude_km = st.number_input(
+                "Transition altitude (km)",
+                value=5.0
+            )
+
+            lower_lapse_rate_km = st.number_input(
+                "Lower layer lapse rate (K/km)",
+                value=6.5
+            )
+
+            upper_lapse_rate_km = st.number_input(
+                "Upper layer lapse rate (K/km)",
+                value=0.0
+            )
+
+            transition_altitude = transition_altitude_km * 1000
+            lower_lapse_rate = lower_lapse_rate_km / 1000
+            upper_lapse_rate = upper_lapse_rate_km / 1000
+
+            temperature_profile = two_layer_temperature_profile(
+                surface_temperature,
+                transition_altitude,
+                max_altitude,
+                lower_lapse_rate,
+                upper_lapse_rate
+            )
+
+            temperature_gradient_profile = (
+                two_layer_temperature_gradient_profile(
+                    transition_altitude,
+                    lower_lapse_rate,
+                    upper_lapse_rate
+                )
+            )
+
+            analytical_pressure_profile = None
+
+    except ValueError as error:
+        st.error(str(error))
+        st.stop()
 
 altitude = np.linspace(0, max_altitude, 201)
 
-# Construct temperature profile and its derivative.
-if profile_type == "Isothermal":
-    temperature_profile = constant_profile(
-        surface_temperature
+pressure_solvers = {
+    "Quadrature": lambda z: (
+        hydrostatics.hydrostatic_pressure_quadrature(
+            z,
+            surface_pressure,
+            temperature_profile
+        )
+    ),
+    "ODE": lambda z: (
+        hydrostatics.hydrostatic_pressure_ode(
+            z,
+            surface_pressure,
+            temperature_profile
+        )
     )
-else:
-    temperature_profile = linear_profile(
-        surface_temperature,
-        -lapse_rate
-    )
+}
 
-temperature_gradient_profile = constant_profile(
-    -lapse_rate
+if analytical_pressure_profile is not None:
+    pressure_solvers = {
+        "Analytical": analytical_pressure_profile,
+        **pressure_solvers
+    }
+
+solver_type = st.sidebar.selectbox(
+    "Pressure solver",
+    list(pressure_solvers.keys())
 )
 
-if solver_type == "Analytical":
+pressure_profile = pressure_solvers[solver_type]
 
-    if profile_type == "Isothermal":
-        def pressure_profile(z):
-            return hydrostatics.isothermal_pressure(
-                z, surface_pressure, surface_temperature
-            )
-
-    else:
-        def pressure_profile(z):
-            return hydrostatics.linear_temperature_pressure(
-                z,
-                surface_pressure,
-                surface_temperature,
-                lapse_rate
-            )
-
-elif solver_type == "Quadrature":
-
-    def pressure_profile(z):
-        return hydrostatics.hydrostatic_pressure_quadrature(
-            z, surface_pressure, temperature_profile
-        )
-
-else:
-
-    def pressure_profile(z):
-        return hydrostatics.hydrostatic_pressure_ode(
-            z, surface_pressure, temperature_profile
-        )
-        
 try:
     result = build_hydrostatic_result(
         altitude,
@@ -137,7 +196,7 @@ try:
 except (ValueError, RuntimeError) as error:
     st.error(str(error))
     st.stop()
-    
+
 col1, col2, col3, col4 = st.columns(4)
 
 col1.metric(
