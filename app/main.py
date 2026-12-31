@@ -16,6 +16,13 @@ fundamental atmospheric processes and planetary energy balances.
 st.divider()
 
 st.header("Modules")
+st.subheader("Modules")
+
+st.page_link(
+    "pages/hydrostatics.py",
+    label="M1 – Hydrostatic Atmosphere",
+    icon="🌍"
+)
 
 col1, col2 = st.columns(2)
 
