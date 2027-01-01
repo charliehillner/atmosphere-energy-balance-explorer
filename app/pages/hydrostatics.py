@@ -281,6 +281,93 @@ fig.update_layout(
 
 st.plotly_chart(fig)
 
+st.header("Diagnostic profiles")
+
+diagnostic_fig = make_subplots(
+    rows=1,
+    cols=4,
+    shared_yaxes=True,
+    subplot_titles=[
+        "Pressure scale height",
+        "Pressure gradient",
+        "Density gradient",
+        "Column mass"
+    ]
+)
+
+diagnostic_profiles = [
+    (
+        result.pressure_scale_height / 1000,
+        "Scale height (km)",
+        "#8B5CF6"
+    ),
+    (
+        result.pressure_gradient,
+        "Pressure gradient (Pa/m)",
+        "#0284C7"
+    ),
+    (
+        result.density_gradient,
+        "Density gradient (kg/m⁴)",
+        "#0D9488"
+    ),
+    (
+        result.column_mass,
+        "Column mass (kg/m²)",
+        "#D97706"
+    )
+]
+
+for col, (values, axis_title, color) in enumerate(
+    diagnostic_profiles,
+    start=1
+):
+    if values is not None:
+        diagnostic_fig.add_trace(
+            go.Scatter(
+                x=values,
+                y=altitude_km,
+                mode="lines",
+                line=dict(color=color, width=3)
+            ),
+            row=1,
+            col=col
+        )
+
+    diagnostic_fig.update_xaxes(
+        title_text=axis_title,
+        row=1,
+        col=col
+    )
+
+diagnostic_fig.update_yaxes(
+    title_text="Altitude (km)",
+    row=1,
+    col=1
+)
+
+# Zero reference line for the density gradient.
+diagnostic_fig.add_vline(
+    x=0,
+    row=1,
+    col=3,
+    line_dash="dash",
+    line_color="gray"
+)
+
+diagnostic_fig.update_xaxes(
+    tickformat=".1e",
+    row=1,
+    col=3
+)
+
+diagnostic_fig.update_layout(
+    height=500,
+    showlegend=False
+)
+
+st.plotly_chart(diagnostic_fig)
+
 st.header("Hydrostatic consistency")
 
 mass_pressure = result.column_mass[-1]
