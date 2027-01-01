@@ -397,3 +397,138 @@ st.latex(
     r"\int_0^{z_{\max}}\rho(z)\,dz"
     r"=\frac{p_0-p(z_{\max})}{g}"
 )
+
+st.header("Solver comparison")
+
+if st.checkbox("Compare pressure solvers", value=False):
+
+    pressure_results = {
+        name: (
+            result.pressure
+            if name == solver_type
+            else solver(result.altitude)
+        )
+        for name, solver in pressure_solvers.items()
+    }
+
+    reference_name = (
+        "Analytical"
+        if "Analytical" in pressure_results
+        else "Quadrature"
+    )
+
+    reference_pressure = pressure_results[reference_name]
+    
+    comparison_fig = make_subplots(
+        rows=1,
+        cols=2,
+        shared_yaxes=True,
+        subplot_titles=[
+            "Pressure profiles",
+            "Relative deviation"
+        ]
+    )
+
+    solver_colors = {
+        "Analytical": "#0284C7",
+        "Quadrature": "#D97706",
+        "ODE": "#0D9488"
+    }
+
+    comparison_metrics = []
+    print("Profile:", profile_type)
+    print("Selected solver:", solver_type)
+    print("Reference solver:", reference_name)
+    print("Altitude shape:", np.shape(altitude_km))
+
+    for name, pressure in pressure_results.items():
+        print(
+            name,
+            type(pressure),
+            np.shape(pressure)
+        )
+    for name, pressure in pressure_results.items():
+
+        color = solver_colors[name]
+
+        comparison_fig.add_trace(
+            go.Scatter(
+                x=pressure / 100,
+                y=altitude_km,
+                mode="lines",
+                name=name,
+                legendgroup=name,
+                line=dict(color=color, width=2)
+            ),
+            row=1,
+            col=1
+        )
+
+        if name == reference_name:
+            continue
+
+        absolute_error = np.abs(
+            pressure - reference_pressure
+        )
+
+        relative_error = (
+            absolute_error / reference_pressure
+        )
+
+        comparison_fig.add_trace(
+            go.Scatter(
+                x=relative_error,
+                y=altitude_km,
+                mode="markers",
+                name=name,
+                legendgroup=name,
+                showlegend=False,
+                marker=dict(
+                    color=color,
+                    size=4
+                )
+            ),
+            row=1,
+            col=2
+        )
+
+        comparison_metrics.append({
+            "Solver": name,
+            "Max. absolute deviation (Pa)": (
+                f"{np.max(absolute_error):.3e}"
+            ),
+            "Max. relative deviation": (
+                f"{np.max(relative_error):.3e}"
+            )
+        })
+
+    comparison_fig.update_xaxes(
+        title_text="Pressure (hPa)",
+        row=1,
+        col=1
+    )
+
+    comparison_fig.update_xaxes(
+        title_text="Relative deviation",
+        tickformat=".1e",
+        row=1,
+        col=2
+    )
+
+    comparison_fig.update_yaxes(
+        title_text="Altitude (km)",
+        row=1,
+        col=1
+    )
+
+    comparison_fig.update_layout(height=500)
+
+    st.plotly_chart(comparison_fig)
+
+    st.caption(f"Reference solution: {reference_name}")
+
+    st.dataframe(
+        comparison_metrics,
+        hide_index=True
+    )
+    

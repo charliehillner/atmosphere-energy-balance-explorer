@@ -5,6 +5,8 @@ from atmosphere.profiles import (
     constant_profile,
     linear_profile,
     piecewise_linear_profile,
+    two_layer_temperature_gradient_profile,
+    two_layer_temperature_profile,
 )
 
 
@@ -131,3 +133,273 @@ def test_invalid_evaluation_points(x):
 
     with pytest.raises(ValueError):
         profile(x)
+        
+
+# tests for two_layer_temperature_profile and two_layer_temperature_gradient_profile
+
+TWO_LAYER_PARAMS = {
+    "surface_temperature": 288.15,
+    "transition_altitude": 5000.0,
+    "max_altitude": 10000.0,
+    "lower_lapse_rate": 0.0065,
+    "upper_lapse_rate": -0.001,
+}
+
+# temperature profile tests
+
+@pytest.mark.parametrize(
+    "altitude, expected",
+    [
+        (0.0, 288.15),
+        (2500.0, 271.90),
+        (5000.0, 255.65),
+        (7500.0, 258.15),
+        (10000.0, 260.65),
+    ]
+)
+def test_two_layer_temperature_profile_scalar(
+    altitude, expected
+):
+    profile = two_layer_temperature_profile(
+        **TWO_LAYER_PARAMS
+    )
+
+    assert profile(altitude) == pytest.approx(expected)
+
+def test_two_layer_temperature_profile_array():
+    profile = two_layer_temperature_profile(
+        **TWO_LAYER_PARAMS
+    )
+
+    altitude = np.array([
+        0, 2500, 5000, 7500, 10000
+    ])
+
+    expected = np.array([
+        288.15, 271.90, 255.65, 258.15, 260.65
+    ])
+
+    np.testing.assert_allclose(
+        profile(altitude),
+        expected,
+        rtol=1e-12,
+        atol=1e-12
+    )
+
+def test_two_layer_temperature_profile_continuity():
+    profile = two_layer_temperature_profile(
+        **TWO_LAYER_PARAMS
+    )
+
+    transition = TWO_LAYER_PARAMS["transition_altitude"]
+    epsilon = 1e-6
+
+    left = profile(transition - epsilon)
+    center = profile(transition)
+    right = profile(transition + epsilon)
+
+    assert left == pytest.approx(center, abs=1e-8, rel=0)
+    assert right == pytest.approx(center, abs=1e-8, rel=0)
+
+def test_two_layer_temperature_profile_isothermal():
+    params = {
+        **TWO_LAYER_PARAMS,
+        "lower_lapse_rate": 0.0,
+        "upper_lapse_rate": 0.0,
+    }
+
+    profile = two_layer_temperature_profile(**params)
+
+    altitude = np.linspace(0, 10000, 101)
+
+    np.testing.assert_allclose(
+        profile(altitude),
+        np.full_like(altitude, 288.15)
+    )
+
+def test_two_layer_temperature_profile_equal_lapse_rates():
+    params = {
+        **TWO_LAYER_PARAMS,
+        "lower_lapse_rate": 0.0065,
+        "upper_lapse_rate": 0.0065,
+    }
+
+    profile = two_layer_temperature_profile(**params)
+
+    altitude = np.linspace(0, 10000, 101)
+
+    expected = 288.15 - 0.0065 * altitude
+
+    np.testing.assert_allclose(
+        profile(altitude),
+        expected,
+        rtol=1e-12,
+        atol=1e-12
+    )
+
+# temperature gradient profile tests
+
+@pytest.mark.parametrize(
+    "altitude, expected",
+    [
+        (0.0, -0.0065),
+        (2500.0, -0.0065),
+        (4999.0, -0.0065),
+        (5000.0, 0.001),
+        (5001.0, 0.001),
+        (10000.0, 0.001),
+    ]
+)
+def test_two_layer_temperature_gradient_scalar(
+    altitude, expected
+):
+    gradient = two_layer_temperature_gradient_profile(
+        5000.0,
+        0.0065,
+        -0.001
+    )
+
+    assert gradient(altitude) == pytest.approx(expected)
+
+def test_two_layer_temperature_gradient_array():
+    gradient = two_layer_temperature_gradient_profile(
+        5000.0,
+        0.0065,
+        -0.001
+    )
+
+    altitude = np.array([
+        0, 2500, 4999, 5000, 7500, 10000
+    ])
+
+    expected = np.array([
+        -0.0065,
+        -0.0065,
+        -0.0065,
+        0.001,
+        0.001,
+        0.001
+    ])
+
+    np.testing.assert_allclose(
+        gradient(altitude),
+        expected
+    )
+
+@pytest.mark.parametrize(
+    "altitude",
+    [1000.0, 2500.0, 7500.0, 9000.0]
+)
+def test_two_layer_temperature_gradient_consistency(
+    altitude
+):
+    profile = two_layer_temperature_profile(
+        **TWO_LAYER_PARAMS
+    )
+
+    gradient = two_layer_temperature_gradient_profile(
+        5000.0,
+        0.0065,
+        -0.001
+    )
+
+    h = 0.1
+
+    numerical_gradient = (
+        profile(altitude + h)
+        - profile(altitude - h)
+    ) / (2 * h)
+
+    assert gradient(altitude) == pytest.approx(
+        numerical_gradient,
+        rel=1e-7,
+        abs=1e-10
+    )
+
+# validation tests for two_layer_temperature_profile and two_layer_temperature_gradient_profile
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"transition_altitude": -1000.0},
+        {"transition_altitude": 0.0},
+        {"transition_altitude": 10000.0},
+        {"transition_altitude": 11000.0},
+        {"max_altitude": 0.0},
+        {"max_altitude": -1000.0},
+        {"surface_temperature": 0.0},
+        {"surface_temperature": -100.0},
+        {"surface_temperature": np.nan},
+        {"transition_altitude": np.inf},
+        {"max_altitude": np.inf},
+        {"lower_lapse_rate": np.nan},
+        {"upper_lapse_rate": np.inf},
+    ]
+)
+def test_two_layer_temperature_profile_invalid_parameters(
+    overrides
+):
+    params = {
+        **TWO_LAYER_PARAMS,
+        **overrides
+    }
+
+    with pytest.raises(ValueError):
+        two_layer_temperature_profile(**params)
+        
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        # Negative temperature at the transition.
+        {"lower_lapse_rate": 0.1},
+
+        # Negative temperature at the top.
+        {"upper_lapse_rate": 0.1},
+
+        # Exactly zero temperature at the top.
+        {
+            "surface_temperature": 300.0,
+            "lower_lapse_rate": 0.02,
+            "upper_lapse_rate": 0.04,
+        },
+
+        # Negative transition temperature despite
+        # a positive top temperature.
+        {
+            "lower_lapse_rate": 0.1,
+            "upper_lapse_rate": -0.1,
+        },
+    ]
+)
+def test_two_layer_temperature_profile_nonpositive_temperature(
+    overrides
+):
+    params = {
+        **TWO_LAYER_PARAMS,
+        **overrides
+    }
+
+    with pytest.raises(ValueError):
+        two_layer_temperature_profile(**params)
+
+
+@pytest.mark.parametrize(
+    "transition, lower, upper",
+    [
+        (0.0, 0.0065, 0.0),
+        (-1000.0, 0.0065, 0.0),
+        (np.inf, 0.0065, 0.0),
+        (5000.0, np.nan, 0.0),
+        (5000.0, 0.0065, np.inf),
+    ]
+)
+def test_two_layer_temperature_gradient_invalid_parameters(
+    transition, lower, upper
+):
+    with pytest.raises(ValueError):
+        two_layer_temperature_gradient_profile(
+            transition,
+            lower,
+            upper
+        )
