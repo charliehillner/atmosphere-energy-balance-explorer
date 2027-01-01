@@ -1,36 +1,113 @@
 # Atmosphere & Energy Balance Explorer
 
-An interactive scientific computing project for exploring fundamental atmospheric physics and planetary energy balances through mathematical models, numerical simulations, and visualizations.
+An interactive scientific computing project for exploring fundamental
+atmospheric physics and planetary energy balances through mathematical
+models, numerical simulations, and visualizations.
 
-The project is part of a broader meteorology learning path. Its emphasis is on understanding physical mechanisms, validating numerical methods against analytical solutions, and exploring the limitations of idealized models rather than producing operational weather forecasts.
+The project is part of a broader meteorology learning path. Its emphasis
+is on understanding physical mechanisms, validating numerical methods
+against analytical solutions, and exploring the limitations of idealized
+models rather than producing operational weather forecasts.
 
-## Modules
+## Project Status
+
+**Current milestone:** M1 – Hydrostatic Atmosphere completed.
+
+**Automated tests:** 178 passing tests at the completion of M1.
 
 | Module | Focus | Status |
 | --- | --- | --- |
-| M0 – Project Setup | Python package, development environment, Streamlit entry point | Complete |
-| M1 – Hydrostatic Atmosphere | Vertical temperature, pressure, and density profiles | In progress |
+| M0 – Project Setup | Package structure, development environment and Streamlit | Complete |
+| M1 – Hydrostatic Atmosphere | Vertical temperature, pressure and density profiles | Complete |
 | M2 – Moist Atmosphere | Specific humidity and virtual temperature | Planned |
 | M3 – Radiation & Planetary Energy Balance | Thermal radiation, absorption, radiative equilibrium and feedbacks | Planned |
 | M4 – Greenhouse Effect & Multilayer Atmosphere | Radiative transfer between idealized layers and temperature dynamics | Planned |
 
-**Current milestone:** M1.1 completed — reusable constant, linear, and piecewise linear profile functions, including input validation and automated tests.
+## Implemented Features
+
+### M1 – Hydrostatic Atmosphere
+
+Explore the vertical structure of a dry atmosphere in hydrostatic
+equilibrium using configurable temperature profiles and different
+mathematical solution methods.
+
+#### Temperature Profiles
+
+- Isothermal temperature profile
+- Linear temperature profile with configurable lapse rate
+- Piecewise linear two-layer temperature profile
+- Support for temperature inversions and isothermal layers
+- Validation of physical and mathematical input constraints
+
+#### Analytical and Numerical Methods
+
+- Analytical barometric solutions for isothermal and linear profiles
+- Numerical quadrature of the hydrostatic integral
+- Numerical solution of the hydrostatic ordinary differential equation
+- Root finding for the half-pressure height
+- Numerical integration of atmospheric density
+
+#### Physical Diagnostics
+
+- Vertical pressure and density profiles
+- Local pressure scale height
+- Pressure and density gradients
+- Half-pressure height
+- Cumulative atmospheric column mass
+- Hydrostatic consistency checks using pressure differences and
+  independent density integration
+
+#### Interactive Visualization
+
+- Configurable atmospheric parameters through Streamlit
+- Interactive vertical profiles using Plotly
+- Comparison of analytical and numerical pressure solutions
+- Visualization of absolute and relative solver deviations through
+  summary metrics and relative deviation profiles
+
+#### Scientific Experiments
+
+The explorer allows users to investigate questions such as:
+
+- How does temperature affect the vertical pressure distribution?
+- Under which conditions does atmospheric density increase with altitude?
+- How do temperature inversions affect pressure and density profiles?
+- How does a change in temperature gradient influence the regularity
+  of atmospheric profiles?
+- How accurately do numerical solvers reproduce analytical solutions?
 
 ## Technology Stack
 
-- Python 3.12+
-- NumPy and SciPy for scientific computing
-- Streamlit and Plotly for interactive visualization
-- pytest for automated testing
+- Python 3.11+
+- NumPy
+- SciPy
+- Streamlit
+- Plotly
+- pytest
+- setuptools
 
-The scientific model library is independent of the user interface. Physical relations are represented primarily by pure functions, with typed data structures used where appropriate. Internal model calculations use SI units.
+## Software Architecture
+
+The scientific model library is independent of the user interface.
+
+The architecture follows a primarily functional approach, using
+dataclasses for structured model results where appropriate.
+
+Key principles:
+
+- Separation of physical models and visualization
+- Reusable mathematical profile functions
+- Consistent use of SI units within the model layer
+- Explicit input validation
+- Reproducible numerical experiments
+- Automated testing against analytical reference solutions
 
 ## Getting Started
 
 From the repository root, create and activate a virtual environment:
 
 ```bash
-python3.12 -m venv .venv
+python3 -m venv .venv
 source .venv/bin/activate
 ```
 
@@ -46,23 +123,66 @@ Launch the Streamlit application:
 python -m streamlit run app/main.py
 ```
 
-Run the automated tests:
+## Testing
+
+Run the complete test suite:
 
 ```bash
 python -m pytest
 ```
 
+The tests cover:
+
+- Physical constants
+- Mathematical profile functions
+- Input validation and boundary conditions
+- Analytical reference solutions
+- Numerical solver agreement
+- Physical consistency relations
+- Structured model results
+
 ## Project Structure
 
 ```text
-src/atmosphere/  # Scientific model library
-app/             # Streamlit application
-tests/           # Automated tests
-docs/            # Mathematical specification and software architecture
+atmosphere-energy-balance-explorer/
+├── app/
+│   ├── main.py
+│   └── pages/
+│       └── hydrostatics.py
+├── src/
+│   └── atmosphere/
+│       ├── constants.py
+│       ├── profiles.py
+│       ├── validation.py
+│       └── models/
+│           ├── hydrostatics.py
+│           └── hydrostatic_results.py
+├── tests/
+├── docs/
+├── pyproject.toml
+└── README.md
 ```
 
 ## Development Approach
 
-Each module is developed incrementally: mathematical formulation, implementation, automated validation, interactive visualization, and scientific experiments. Planned models will be validated against analytical reference solutions, physical conservation laws, and limiting cases.
+Each module is developed incrementally:
 
-This project is under active development. The models are idealized and intended for educational and scientific exploration.
+1. Mathematical formulation
+2. Physical model implementation
+3. Numerical methods
+4. Automated validation
+5. Interactive visualization
+6. Scientific experiments
+
+Analytical reference solutions, conservation laws, limiting cases
+and numerical consistency checks form the basis of model validation.
+
+## Scope and Limitations
+
+This project is under active development.
+
+The implemented models deliberately simplify atmospheric physics
+to make fundamental physical and mathematical relationships accessible.
+
+The explorer is intended for educational and scientific exploration,
+not operational weather forecasting or quantitative climate prediction.
