@@ -9,6 +9,22 @@ is on understanding physical mechanisms, validating numerical methods
 against analytical solutions, and exploring the limitations of idealized
 models rather than producing operational weather forecasts.
 
+## Application Preview
+
+### Hydrostatic Atmosphere
+
+Explore vertical temperature, pressure and density profiles
+with configurable atmospheric parameters.
+
+![Hydrostatic atmosphere explorer](docs/images/hydrostatic-profiles.png)
+
+### Numerical Solver Comparison
+
+Compare analytical solutions, numerical quadrature and ODE
+integration, including their numerical deviations.
+
+![Numerical solver comparison](docs/images/solver-comparison.png)
+
 ## Project Status
 
 **Current milestone:** M1 – Hydrostatic Atmosphere completed.
